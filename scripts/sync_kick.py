@@ -87,8 +87,16 @@ def main():
         })
         next_ep += 1
 
-    # Keep only the latest 7 episodes (1 week)
-    catalog["episodes"] = catalog["episodes"][-MAX_EPISODES:]
+    # Keep only the latest 7 episodes (1 week) and delete older ones from TorBox
+    if len(catalog["episodes"]) > MAX_EPISODES:
+        old_episodes = catalog["episodes"][:-MAX_EPISODES]
+        catalog["episodes"] = catalog["episodes"][-MAX_EPISODES:]
+        for old_ep in old_episodes:
+            old_file = old_ep["streamUrl"].split("/")[-1]
+            subprocess.run(
+                ["rclone", "deletefile", f"torbox:Kick Streams/Season 01/{old_file}"],
+                check=False,
+            )
     save_catalog(catalog)
 
 
