@@ -9,6 +9,7 @@ from googleapiclient.http import MediaFileUpload
 CHANNEL = "midfailyt"
 CATALOG_FILE = "catalog.json"
 MAX_FETCH_VODS = 10
+START_FROM_UUID = "01a26519-b3e8-7229-94da-2407b98f621"
 
 
 def fetch_vods():
@@ -103,6 +104,11 @@ def main():
     youtube = get_youtube_client()
     playlist_id = get_or_create_playlist(youtube, catalog)
     vods = fetch_vods()[:MAX_FETCH_VODS]
+
+    if START_FROM_UUID:
+        uuids = [(v.get("video") or {}).get("uuid") for v in vods]
+        if START_FROM_UUID in uuids:
+            vods = vods[: uuids.index(START_FROM_UUID) + 1]
 
     for vod in reversed(vods):
         vod_id = str(vod.get("id") or vod.get("uuid"))
