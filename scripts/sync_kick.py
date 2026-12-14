@@ -9,7 +9,7 @@ from googleapiclient.http import MediaFileUpload
 CHANNEL = "midfailyt"
 CATALOG_FILE = "catalog.json"
 MAX_FETCH_VODS = 10
-START_FROM_UUID = "01a26519-b3e8-7229-94da-2407b98f621"
+START_FROM_UUID = "01a26519-b3e8-7229-94da-2407b98f621e"
 
 
 def fetch_vods():
