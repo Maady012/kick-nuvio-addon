@@ -96,6 +96,20 @@ def add_to_playlist_top(youtube, playlist_id, video_id):
     ).execute()
 
 
+def send_telegram(text):
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not token or not chat_id:
+        return
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    data = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:
+        print(f"Telegram notify failed: {e}")
+
+
 def main():
     catalog = load_catalog()
     existing_ids = {ep["vod_id"] for ep in catalog["episodes"]}
@@ -149,6 +163,7 @@ def main():
         yt_id = upload_to_youtube(youtube, local_path, ep_title, desc)
         add_to_playlist_top(youtube, playlist_id, yt_id)
         os.remove(local_path)
+        send_telegram(f"New Kick VOD archived:\n{ep_title}\nhttps://youtu.be/{yt_id}")
 
         catalog["episodes"].append({
             "episode": next_ep,
