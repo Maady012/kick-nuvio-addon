@@ -2,13 +2,13 @@ import json
 import os
 import subprocess
 import urllib.request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
 
 CHANNEL = "midfailyt"
 CATALOG_FILE = "catalog.json"
-MAX_FETCH_VODS = 15
-# Default: 80% of 15 GB free Google Drive = 12 GB (override via MAX_STORAGE_GB env var)
-MAX_STORAGE_BYTES = int(float(os.environ.get("MAX_STORAGE_GB", "12")) * (1024 ** 3))
-
+MAX_FETCH_VODS = 10
 
 
 def fetch_vods():
@@ -30,13 +30,46 @@ def save_catalog(data):
         json.dump(data, f, indent=2)
 
 
+def get_youtube_client():
+    creds = Credentials(
+        token=None,
+        refresh_token=os.environ["YOUTUBE_REFRESH_TOKEN"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=os.environ["YOUTUBE_CLIENT_ID"],
+        client_secret=os.environ["YOUTUBE_CLIENT_SECRET"],
+    )
+    return build("youtube", "v3", credentials=creds)
+
+
+def upload_to_youtube(youtube, file_path, title, description):
+    body = {
+        "snippet": {
+            "title": title[:100],
+            "description": description,
+            "categoryId": "20",  # Gaming
+        },
+        "status": {
+            "privacyStatus": "private",
+        },
+    }
+    media = MediaFileUpload(file_path, chunksize=50 * 1024 * 1024, resumable=True)
+    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        status, response = request.next_chunk()
+        if status:
+            print(f"Upload progress: {int(status.progress() * 100)}%")
+    return response["id"]
+
+
 def main():
     catalog = load_catalog()
     existing_ids = {ep["vod_id"] for ep in catalog["episodes"]}
     next_ep = max((ep["episode"] for ep in catalog["episodes"]), default=0) + 1
 
+    youtube = get_youtube_client()
     vods = fetch_vods()[:MAX_FETCH_VODS]
-    # Process oldest-to-newest so episode numbers increment naturally
+
     for vod in reversed(vods):
         vod_id = str(vod.get("id") or vod.get("uuid"))
         if vod_id in existing_ids:
@@ -44,75 +77,41 @@ def main():
 
         vod_uuid = (vod.get("video") or {}).get("uuid")
         source_url = vod.get("source")
-        if not source_url and vod_uuid:
-            vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}"
-            res = subprocess.run(
-                ["yt-dlp", "-g", vod_page],
-                capture_output=True,
-                text=True,
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                source_url = res.stdout.strip().splitlines()[0]
-        if not source_url:
+        if not source_url and not vod_uuid:
             continue
 
         title = vod.get("session_title") or f"Kick Stream {vod_id}"
         released = vod.get("created_at", "")[:10]
-        filename = f"Kick_Streams_S01E{next_ep:02d}_{vod_id}.mp4"
-        local_path = f"/tmp/{filename}"
-
-        print(f"Downloading & remuxing {title} -> {filename}")
+        local_path = f"/tmp/Kick_S01E{next_ep:02d}_{vod_id}.mp4"
         vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}" if vod_uuid else source_url
+
+        print(f"Downloading {title} -> {local_path}")
         subprocess.run(
             [
                 "yt-dlp",
                 "-N", "16",
                 "--remux-video", "mp4",
-                "--postprocessor-args", "ffmpeg:-movflags +faststart",
                 "-o", local_path,
                 vod_page,
             ],
             check=True,
         )
 
-        remote_path = f"gdrive:Kick Streams/Season 01/{filename}"
-        print(f"Uploading to {remote_path}")
-        subprocess.run(["rclone", "copyto", local_path, remote_path], check=True)
-        size_bytes = os.path.getsize(local_path)
+        ep_title = f"E{next_ep:02d} - {title}"
+        desc = f"Archived from kick.com/{CHANNEL} on {released}"
+        print(f"Uploading to YouTube (Private): {ep_title}")
+        yt_id = upload_to_youtube(youtube, local_path, ep_title, desc)
         os.remove(local_path)
-
-        ls_res = subprocess.run(
-            ["rclone", "lsjson", remote_path],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        file_info = json.loads(ls_res.stdout)
-        file_id = file_info[0]["ID"]
 
         catalog["episodes"].append({
             "episode": next_ep,
             "vod_id": vod_id,
-            "title": f"E{next_ep:02d} - {title}",
+            "title": ep_title,
             "released": f"{released}T00:00:00.000Z" if released else "",
-            "overview": f"Archived from kick.com/{CHANNEL} on {released}",
-            "size_bytes": size_bytes,
-            "filename": filename,
-            "fileId": file_id,
+            "youtube_id": yt_id,
         })
         next_ep += 1
 
-    # Keep total archived size under MAX_STORAGE_BYTES by deleting oldest episodes
-    total_bytes = sum(ep.get("size_bytes", 0) for ep in catalog["episodes"])
-    while total_bytes > MAX_STORAGE_BYTES and len(catalog["episodes"]) > 1:
-        old_ep = catalog["episodes"].pop(0)
-        total_bytes -= old_ep.get("size_bytes", 0)
-        old_file = old_ep.get("filename") or old_ep.get("streamUrl", "").split("/")[-1]
-        if old_file:
-            subprocess.run(
-                ["rclone", "deletefile", f"gdrive:Kick Streams/Season 01/{old_file}"],
-                check=False,
-            )
     save_catalog(catalog)
 
 

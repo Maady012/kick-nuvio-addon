@@ -1,4 +1,4 @@
-name: Sync Kick VODs to Google Drive
+name: Sync Kick VODs to YouTube
 
 on:
   schedule:
@@ -14,29 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ffmpeg, rclone, and yt-dlp
+      - name: Install ffmpeg, yt-dlp, and Google API client
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg rclone python3-pip
-          pip3 install -U yt-dlp
+          sudo apt-get install -y ffmpeg python3-pip
+          pip3 install -U yt-dlp google-api-python-client google-auth
 
-      - name: Configure rclone for Google Drive
+      - name: Run Kick to YouTube sync
         env:
-          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
-          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
-          GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
-        run: |
-          mkdir -p ~/.config/rclone
-          cat <<EOF > ~/.config/rclone/rclone.conf
-          [gdrive]
-          type = drive
-          client_id = $GDRIVE_CLIENT_ID
-          client_secret = $GDRIVE_CLIENT_SECRET
-          scope = drive
-          token = $GDRIVE_TOKEN
-          EOF
-
-      - name: Run Kick sync
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
         run: python3 scripts/sync_kick.py
 
       - name: Commit updated catalog
@@ -44,5 +32,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add catalog.json
-          git diff --cached --quiet || git commit -m "Update Kick VOD catalog"
+          git diff --cached --quiet || git commit -m "Update Kick YouTube catalog"
           git push
