@@ -2,7 +2,7 @@ name: Sync Kick VODs to YouTube
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "30 21 * * *" # 3:00 AM IST daily
   workflow_dispatch:
 
 permissions:
