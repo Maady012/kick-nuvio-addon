@@ -64,8 +64,16 @@ def main():
         local_path = f"/tmp/{filename}"
 
         print(f"Downloading & remuxing {title} -> {filename}")
+        vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}" if vod_uuid else source_url
         subprocess.run(
-            ["ffmpeg", "-y", "-i", source_url, "-c", "copy", "-movflags", "+faststart", local_path],
+            [
+                "yt-dlp",
+                "-N", "16",
+                "--remux-video", "mp4",
+                "--postprocessor-args", "ffmpeg:-movflags +faststart",
+                "-o", local_path,
+                vod_page,
+            ],
             check=True,
         )
 
