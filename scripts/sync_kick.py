@@ -133,7 +133,7 @@ def main():
             check=True,
         )
 
-        ep_title = f"{dt_label} | E{next_ep:02d} - {title}"
+        ep_title = f"Stream {next_ep} | {dt_label} - {title}"
         desc = f"Archived from kick.com/{CHANNEL} on {created_at}"
         print(f"Uploading to YouTube (Private): {ep_title}")
         yt_id = upload_to_youtube(youtube, local_path, ep_title, desc)
