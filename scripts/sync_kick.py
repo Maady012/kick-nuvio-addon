@@ -43,7 +43,17 @@ def main():
         if vod_id in existing_ids:
             continue
 
+        vod_uuid = (vod.get("video") or {}).get("uuid")
         source_url = vod.get("source")
+        if not source_url and vod_uuid:
+            vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}"
+            res = subprocess.run(
+                ["yt-dlp", "-g", vod_page],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                source_url = res.stdout.strip().splitlines()[0]
         if not source_url:
             continue
 

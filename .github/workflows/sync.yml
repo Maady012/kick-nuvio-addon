@@ -14,10 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ffmpeg and rclone
+      - name: Install ffmpeg, rclone, and yt-dlp
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg rclone
+          sudo apt-get install -y ffmpeg rclone python3-pip
+          pip3 install -U yt-dlp
 
       - name: Configure rclone for TorBox WebDAV
         env:
