@@ -118,6 +118,7 @@ def main():
     youtube = get_youtube_client()
     playlist_id = get_or_create_playlist(youtube, catalog)
     vods = fetch_vods()[:MAX_FETCH_VODS]
+    uploaded_count = 0
 
     if START_FROM_UUID:
         uuids = [(v.get("video") or {}).get("uuid") for v in vods]
@@ -173,6 +174,10 @@ def main():
             "youtube_id": yt_id,
         })
         next_ep += 1
+        uploaded_count += 1
+
+    if uploaded_count == 0:
+        send_telegram("No new streams from midfailyt today.")
 
     save_catalog(catalog)
 
