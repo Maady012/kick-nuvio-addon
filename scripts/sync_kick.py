@@ -62,12 +62,46 @@ def upload_to_youtube(youtube, file_path, title, description):
     return response["id"]
 
 
+def get_or_create_playlist(youtube, catalog):
+    if catalog.get("playlist_id"):
+        return catalog["playlist_id"]
+    res = youtube.playlists().insert(
+        part="snippet,status",
+        body={
+            "snippet": {
+                "title": "midfail kick",
+                "description": "Automated Kick VOD archive for midfailyt",
+            },
+            "status": {"privacyStatus": "private"},
+        },
+    ).execute()
+    catalog["playlist_id"] = res["id"]
+    return res["id"]
+
+
+def add_to_playlist_top(youtube, playlist_id, video_id):
+    youtube.playlistItems().insert(
+        part="snippet",
+        body={
+            "snippet": {
+                "playlistId": playlist_id,
+                "position": 0,
+                "resourceId": {
+                    "kind": "youtube#video",
+                    "videoId": video_id,
+                },
+            }
+        },
+    ).execute()
+
+
 def main():
     catalog = load_catalog()
     existing_ids = {ep["vod_id"] for ep in catalog["episodes"]}
     next_ep = max((ep["episode"] for ep in catalog["episodes"]), default=0) + 1
 
     youtube = get_youtube_client()
+    playlist_id = get_or_create_playlist(youtube, catalog)
     vods = fetch_vods()[:MAX_FETCH_VODS]
 
     for vod in reversed(vods):
@@ -81,7 +115,9 @@ def main():
             continue
 
         title = vod.get("session_title") or f"Kick Stream {vod_id}"
-        released = vod.get("created_at", "")[:10]
+        created_at = vod.get("created_at", "")
+        released = created_at[:10]
+        dt_label = created_at[:16] if created_at else "Unknown"
         local_path = f"/tmp/Kick_S01E{next_ep:02d}_{vod_id}.mp4"
         vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}" if vod_uuid else source_url
 
@@ -97,10 +133,11 @@ def main():
             check=True,
         )
 
-        ep_title = f"E{next_ep:02d} - {title}"
-        desc = f"Archived from kick.com/{CHANNEL} on {released}"
+        ep_title = f"{dt_label} | E{next_ep:02d} - {title}"
+        desc = f"Archived from kick.com/{CHANNEL} on {created_at}"
         print(f"Uploading to YouTube (Private): {ep_title}")
         yt_id = upload_to_youtube(youtube, local_path, ep_title, desc)
+        add_to_playlist_top(youtube, playlist_id, yt_id)
         os.remove(local_path)
 
         catalog["episodes"].append({
