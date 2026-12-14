@@ -6,11 +6,9 @@ import urllib.request
 CHANNEL = "midfailyt"
 CATALOG_FILE = "catalog.json"
 MAX_FETCH_VODS = 15
-MAX_STORAGE_BYTES = int(300 * 0.80 * (1024 ** 3))  # 80% of 300 GB = 240 GB
+# Default: 80% of 15 GB free Google Drive = 12 GB (override via MAX_STORAGE_GB env var)
+MAX_STORAGE_BYTES = int(float(os.environ.get("MAX_STORAGE_GB", "12")) * (1024 ** 3))
 
-TORBOX_WEBDAV_BASE = os.environ["TORBOX_WEBDAV_URL"].rstrip("/")
-TORBOX_USER = os.environ["TORBOX_WEBDAV_USER"]
-TORBOX_PASS = os.environ["TORBOX_WEBDAV_PASS"]
 
 
 def fetch_vods():
@@ -77,15 +75,20 @@ def main():
             check=True,
         )
 
-        remote_path = f"torbox:Kick Streams/Season 01/{filename}"
+        remote_path = f"gdrive:Kick Streams/Season 01/{filename}"
         print(f"Uploading to {remote_path}")
         subprocess.run(["rclone", "copyto", local_path, remote_path], check=True)
         size_bytes = os.path.getsize(local_path)
         os.remove(local_path)
 
-        # Direct WebDAV stream URL with credentials for Nuvio
-        auth_base = TORBOX_WEBDAV_BASE.replace("https://", f"https://{TORBOX_USER}:{TORBOX_PASS}@")
-        stream_url = f"{auth_base}/Kick%20Streams/Season%2001/{filename}"
+        ls_res = subprocess.run(
+            ["rclone", "lsjson", remote_path],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        file_info = json.loads(ls_res.stdout)
+        file_id = file_info[0]["ID"]
 
         catalog["episodes"].append({
             "episode": next_ep,
@@ -94,20 +97,22 @@ def main():
             "released": f"{released}T00:00:00.000Z" if released else "",
             "overview": f"Archived from kick.com/{CHANNEL} on {released}",
             "size_bytes": size_bytes,
-            "streamUrl": stream_url,
+            "filename": filename,
+            "fileId": file_id,
         })
         next_ep += 1
 
-    # Keep total archived size under 80% of 300 GB (240 GB) by deleting oldest episodes
+    # Keep total archived size under MAX_STORAGE_BYTES by deleting oldest episodes
     total_bytes = sum(ep.get("size_bytes", 0) for ep in catalog["episodes"])
     while total_bytes > MAX_STORAGE_BYTES and len(catalog["episodes"]) > 1:
         old_ep = catalog["episodes"].pop(0)
         total_bytes -= old_ep.get("size_bytes", 0)
-        old_file = old_ep["streamUrl"].split("/")[-1]
-        subprocess.run(
-            ["rclone", "deletefile", f"torbox:Kick Streams/Season 01/{old_file}"],
-            check=False,
-        )
+        old_file = old_ep.get("filename") or old_ep.get("streamUrl", "").split("/")[-1]
+        if old_file:
+            subprocess.run(
+                ["rclone", "deletefile", f"gdrive:Kick Streams/Season 01/{old_file}"],
+                check=False,
+            )
     save_catalog(catalog)
 
 

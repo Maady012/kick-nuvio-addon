@@ -2,7 +2,7 @@ const MANIFEST = {
   id: "community.kick.midfailyt",
   version: "1.0.0",
   name: "Kick - midfailyt",
-  description: "Automated Kick VODs for midfailyt streamed via TorBox",
+  description: "Automated Kick VODs for midfailyt streamed via Google Drive",
   resources: ["catalog", "meta", "stream"],
   types: ["series"],
   catalogs: [
@@ -17,8 +17,8 @@ const MANIFEST = {
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Range",
   "Content-Type": "application/json; charset=utf-8"
 };
 
@@ -30,6 +30,21 @@ async function getCatalog(env) {
   const res = await fetch(env.CATALOG_URL, { cf: { cacheTtl: 60 } });
   if (!res.ok) return { episodes: [] };
   return await res.json();
+}
+
+async function getGDriveAccessToken(env) {
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.GDRIVE_CLIENT_ID,
+      client_secret: env.GDRIVE_CLIENT_SECRET,
+      refresh_token: env.GDRIVE_REFRESH_TOKEN,
+      grant_type: "refresh_token"
+    })
+  });
+  const data = await res.json();
+  return data.access_token;
 }
 
 export default {
@@ -53,7 +68,7 @@ export default {
             type: "series",
             name: "midfailyt (Kick VODs)",
             poster: "https://kick.com/favicon.ico",
-            description: "Automated 1-week Kick stream archive via TorBox"
+            description: "Automated Kick stream archive via Google Drive"
           }
         ]
       });
@@ -89,18 +104,40 @@ export default {
       const catalog = await getCatalog(env);
       const ep = (catalog.episodes || []).find((e) => e.episode === epNum);
 
-      if (!ep || !ep.streamUrl) {
+      if (!ep || !ep.fileId) {
         return jsonResponse({ streams: [] });
       }
 
       return jsonResponse({
         streams: [
           {
-            name: "TorBox",
+            name: "Google Drive",
             title: `${ep.title}\nDirect Cloud Stream`,
-            url: ep.streamUrl
+            url: `${url.origin}/proxy/${ep.fileId}`
           }
         ]
+      });
+    }
+
+    if (path.startsWith("/proxy/")) {
+      const fileId = path.replace("/proxy/", "").trim();
+      if (!fileId) return jsonResponse({ error: "Missing fileId" }, 400);
+
+      const token = await getGDriveAccessToken(env);
+      const headers = new Headers({ Authorization: `Bearer ${token}` });
+      const range = request.headers.get("Range");
+      if (range) headers.set("Range", range);
+
+      const driveRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+        { method: request.method, headers }
+      );
+
+      const respHeaders = new Headers(driveRes.headers);
+      respHeaders.set("Access-Control-Allow-Origin", "*");
+      return new Response(driveRes.body, {
+        status: driveRes.status,
+        headers: respHeaders
       });
     }
 

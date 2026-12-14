@@ -1,4 +1,4 @@
-name: Sync Kick VODs to TorBox
+name: Sync Kick VODs to Google Drive
 
 on:
   schedule:
@@ -20,28 +20,23 @@ jobs:
           sudo apt-get install -y ffmpeg rclone python3-pip
           pip3 install -U yt-dlp
 
-      - name: Configure rclone for TorBox WebDAV
+      - name: Configure rclone for Google Drive
         env:
-          TORBOX_WEBDAV_URL: ${{ secrets.TORBOX_WEBDAV_URL }}
-          TORBOX_WEBDAV_USER: ${{ secrets.TORBOX_WEBDAV_USER }}
-          TORBOX_WEBDAV_PASS: ${{ secrets.TORBOX_WEBDAV_PASS }}
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
         run: |
           mkdir -p ~/.config/rclone
-          OBSCURED_PASS=$(rclone obscure "$TORBOX_WEBDAV_PASS")
           cat <<EOF > ~/.config/rclone/rclone.conf
-          [torbox]
-          type = webdav
-          url = $TORBOX_WEBDAV_URL
-          vendor = other
-          user = $TORBOX_WEBDAV_USER
-          pass = $OBSCURED_PASS
+          [gdrive]
+          type = drive
+          client_id = $GDRIVE_CLIENT_ID
+          client_secret = $GDRIVE_CLIENT_SECRET
+          scope = drive
+          token = $GDRIVE_TOKEN
           EOF
 
       - name: Run Kick sync
-        env:
-          TORBOX_WEBDAV_URL: ${{ secrets.TORBOX_WEBDAV_URL }}
-          TORBOX_WEBDAV_USER: ${{ secrets.TORBOX_WEBDAV_USER }}
-          TORBOX_WEBDAV_PASS: ${{ secrets.TORBOX_WEBDAV_PASS }}
         run: python3 scripts/sync_kick.py
 
       - name: Commit updated catalog
