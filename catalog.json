@@ -1,4 +1,27 @@
 {
   "channel": "midfailyt",
-  "episodes": []
+  "episodes": [
+    {
+      "episode": 1,
+      "vod_id": "143176059",
+      "title": "Stream 1 | 2026-12-11 12:35 - MY GTAV FLEX RP Live ! \ud83d\udea8 #Gta #rp #tamil #gaming #PMA #gta6 #GTAVI",
+      "released": "2026-12-11T00:00:00.000Z",
+      "youtube_id": "tNlT1PSNRO8"
+    },
+    {
+      "episode": 2,
+      "vod_id": "143367209",
+      "title": "Stream 2 | 2026-12-12 12:29 - MY GTAV FLEX RP Live ! \ud83d\udea8 #Gta #rp #tamil #gaming #PMA #gta6 #GTAVI",
+      "released": "2026-12-12T00:00:00.000Z",
+      "youtube_id": "D8SAec0EGto"
+    },
+    {
+      "episode": 3,
+      "vod_id": "143554932",
+      "title": "Stream 3 | 2026-12-13 11:42 - MY GTAV FLEX RP Live ! \ud83d\udea8 #Gta #rp #tamil #gaming #PMA #gta6 #GTAVI",
+      "released": "2026-12-13T00:00:00.000Z",
+      "youtube_id": "cLY9hkEFghE"
+    }
+  ],
+  "playlist_id": "PLHbcGWavR_dI"
 }
