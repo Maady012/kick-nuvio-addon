@@ -1,0 +1,52 @@
+name: Sync Kick VODs to TorBox
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg and rclone
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg rclone
+
+      - name: Configure rclone for TorBox WebDAV
+        env:
+          TORBOX_WEBDAV_URL: ${{ secrets.TORBOX_WEBDAV_URL }}
+          TORBOX_WEBDAV_USER: ${{ secrets.TORBOX_WEBDAV_USER }}
+          TORBOX_WEBDAV_PASS: ${{ secrets.TORBOX_WEBDAV_PASS }}
+        run: |
+          mkdir -p ~/.config/rclone
+          OBSCURED_PASS=$(rclone obscure "$TORBOX_WEBDAV_PASS")
+          cat <<EOF > ~/.config/rclone/rclone.conf
+          [torbox]
+          type = webdav
+          url = $TORBOX_WEBDAV_URL
+          vendor = other
+          user = $TORBOX_WEBDAV_USER
+          pass = $OBSCURED_PASS
+          EOF
+
+      - name: Run Kick sync
+        env:
+          TORBOX_WEBDAV_URL: ${{ secrets.TORBOX_WEBDAV_URL }}
+          TORBOX_WEBDAV_USER: ${{ secrets.TORBOX_WEBDAV_USER }}
+          TORBOX_WEBDAV_PASS: ${{ secrets.TORBOX_WEBDAV_PASS }}
+        run: python3 scripts/sync_kick.py
+
+      - name: Commit updated catalog
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add catalog.json
+          git diff --cached --quiet || git commit -m "Update Kick VOD catalog"
+          git push
