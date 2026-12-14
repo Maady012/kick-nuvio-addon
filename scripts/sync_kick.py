@@ -122,16 +122,20 @@ def main():
         vod_page = f"https://kick.com/{CHANNEL}/videos/{vod_uuid}" if vod_uuid else source_url
 
         print(f"Downloading {title} -> {local_path}")
-        subprocess.run(
-            [
-                "yt-dlp",
-                "-N", "16",
-                "--remux-video", "mp4",
-                "-o", local_path,
-                vod_page,
-            ],
-            check=True,
-        )
+        try:
+            subprocess.run(
+                [
+                    "yt-dlp",
+                    "-N", "16",
+                    "--remux-video", "mp4",
+                    "-o", local_path,
+                    vod_page,
+                ],
+                check=True,
+            )
+        except subprocess.CalledProcessError:
+            print(f"Skipping unavailable VOD: {vod_page}")
+            continue
 
         ep_title = f"Stream {next_ep} | {dt_label} - {title}"
         desc = f"Archived from kick.com/{CHANNEL} on {created_at}"
