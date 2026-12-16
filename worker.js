@@ -142,5 +142,32 @@ export default {
     }
 
     return jsonResponse({ error: "Not found" }, 404);
+  },
+
+  async scheduled(event, env, ctx) {
+    if (!env.GITHUB_TOKEN) {
+      console.error("Missing GITHUB_TOKEN secret");
+      return;
+    }
+
+    const res = await fetch(
+      "https://api.github.com/repos/Maady012/kick-nuvio-addon/actions/workflows/sync.yml/dispatches",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "kick-midfailyt-nuvio-worker",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ ref: "main" })
+      }
+    );
+
+    if (!res.ok) {
+      console.error(`GitHub dispatch failed: ${res.status} ${await res.text()}`);
+    } else {
+      console.log("GitHub workflow_dispatch triggered successfully");
+    }
   }
 };

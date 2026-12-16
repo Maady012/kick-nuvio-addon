@@ -2,5 +2,8 @@ name = "kick-midfailyt-nuvio"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
+[triggers]
+crons = ["30 21 * * *"]
+
 [vars]
 CATALOG_URL = "https://raw.githubusercontent.com/Maady012/kick-nuvio-addon/main/catalog.json"
