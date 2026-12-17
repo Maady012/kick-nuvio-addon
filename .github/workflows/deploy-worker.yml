@@ -47,3 +47,4 @@ jobs:
               -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
               -d text="❌ <b>Worker Deploy FAILED</b>%0A%0ARepo: ${{ github.repository }}%0ARun: ${{ github.run_id }}" \
               -d parse_mode="HTML"
+          fi
