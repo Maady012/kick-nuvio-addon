@@ -1,4 +1,4 @@
-name = "kick-midfailyt-nuvio"
+name = "kick-youtube"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
@@ -6,4 +6,4 @@ compatibility_date = "2026-01-01"
 crons = ["30 21 * * *"]
 
 [vars]
-CATALOG_URL = "https://raw.githubusercontent.com/Maady012/kick-nuvio-addon/main/catalog.json"
+CATALOG_URL = "https://raw.githubusercontent.com/Maady012/kick-youtube/main/catalog.json"

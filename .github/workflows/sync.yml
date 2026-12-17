@@ -2,7 +2,7 @@ name: Sync Kick VODs to YouTube
 
 on:
   schedule:
-    - cron: "30 21 * * *" # 3:00 AM IST daily
+    - cron: "30 21 * * *"  # 3:00 AM IST daily
   workflow_dispatch:
 
 permissions:
@@ -10,29 +10,71 @@ permissions:
 
 jobs:
   sync:
+    name: Sync Kick VODs
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    timeout-minutes: 120  # 2 hours max (large uploads can take time)
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
-      - name: Install ffmpeg, yt-dlp, and Google API client
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Need full history for git push
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg python3-pip
-          pip3 install -U yt-dlp google-api-python-client google-auth
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          pip install -U pip
+          pip install -U yt-dlp google-api-python-client google-auth
 
       - name: Run Kick to YouTube sync
-        env:
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python3 scripts/sync_kick.py
+        id: sync
+        run: |
+          python3 scripts/sync_kick.py
+        shell: bash
 
       - name: Commit updated catalog
+        if: success() || failure()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add catalog.json
-          git diff --cached --quiet || git commit -m "Update Kick YouTube catalog"
-          git push
+          git add catalog.json sync.log || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Update Kick YouTube catalog [skip ci]"
+            git push
+          fi
+
+      - name: Upload sync log as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-log
+          path: sync.log
+          retention-days: 30
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          if [ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" ] && [ -n "${{ secrets.TELEGRAM_CHAT_ID }}" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+              -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
+              -d text="❌ <b>Kick→YouTube Sync FAILED</b>%0A%0AWorkflow: ${{ github.workflow }}%0ARun: ${{ github.run_id }}%0ARepo: ${{ github.repository }}%0A%0ACheck logs: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              -d parse_mode="HTML"
+          fi

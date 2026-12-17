@@ -11,14 +11,39 @@ on:
 
 jobs:
   deploy:
+    name: Deploy Worker
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: cloudflare/wrangler-action@v3
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           secrets: |
             GITHUB_TOKEN
         env:
           GITHUB_TOKEN: ${{ secrets.GH_PAT || github.token }}
+
+      - name: Verify deployment
+        if: success()
+        run: |
+          sleep 5  # Wait for propagation
+          WORKER_URL="https://kick-youtube.${{ secrets.CLOUDFLARE_ACCOUNT_ID }}.workers.dev"
+          if curl -sf "$WORKER_URL/health" > /dev/null; then
+            echo "✅ Worker health check passed"
+            echo "WORKER_URL=$WORKER_URL" >> $GITHUB_ENV
+          else
+            echo "⚠️ Worker health check failed (may still be propagating)"
+          fi
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          if [ -n "${{ secrets.TELEGRAM_BOT_TOKEN }}" ] && [ -n "${{ secrets.TELEGRAM_CHAT_ID }}" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage" \
+              -d chat_id="${{ secrets.TELEGRAM_CHAT_ID }}" \
+              -d text="❌ <b>Worker Deploy FAILED</b>%0A%0ARepo: ${{ github.repository }}%0ARun: ${{ github.run_id }}" \
+              -d parse_mode="HTML"
