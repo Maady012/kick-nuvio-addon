@@ -127,7 +127,14 @@ def get_or_create_playlist(youtube, catalog):
     catalog["playlist_id"] = res["id"]
     return res["id"]
 
-def add_to_playlist_top(youtube, playlist_id, video_id, max_retries=3):
+def add_to_playlist(youtube, playlist_id, video_id, max_retries=3):
+    """Add a video to the playlist.
+
+    We deliberately do NOT send a `position` field. YouTube only accepts
+    `position` on playlists whose sort order is "Manual", and the API has no
+    way to change a playlist's sort order. Omitting `position` appends the
+    item at the end of the playlist, which is what we want (newest at bottom).
+    """
     for attempt in range(max_retries):
         try:
             youtube.playlistItems().insert(
@@ -135,11 +142,11 @@ def add_to_playlist_top(youtube, playlist_id, video_id, max_retries=3):
                 body={
                     "snippet": {
                         "playlistId": playlist_id,
-                        "position": 0,
                         "resourceId": {"kind": "youtube#video", "videoId": video_id},
                     }
                 },
             ).execute()
+            log(f"  Added video {video_id} to playlist (appended at end)")
             return True
         except HttpError as e:
             if e.resp.status in (403, 429):
@@ -239,6 +246,17 @@ def main():
     # Initialize YouTube
     try:
         youtube = get_youtube_client()
+        # Fail fast: try a minimal API call to verify the refresh token is valid
+        try:
+            # "channels.list" with part="snippet" is a lightweight check
+            youtube.channels().list(part="snippet", mine=True).execute()
+        except Exception as e2:
+            msg = str(e2)
+            if "invalid_grant" in msg:
+                log_error("Refresh token invalid or revoked — aborting sync", None)
+                send_telegram("❌ <b>Sync failed:</b> YouTube refresh token expired/revoked. Run get_refresh_token.py to renew.")
+            else:
+                raise
         playlist_id = get_or_create_playlist(youtube, catalog)
         log(f"Using playlist: {playlist_id}")
     except Exception as e:
@@ -255,13 +273,7 @@ def main():
         send_telegram("❌ <b>Sync failed:</b> Kick API error")
         sys.exit(1)
 
-    # Filter from START_FROM_UUID
-    if START_FROM_UUID:
-        uuids = [(v.get("video") or {}).get("uuid") for v in vods]
-        if START_FROM_UUID in uuids:
-            idx = uuids.index(START_FROM_UUID)
-            vods = vods[:idx + 1]
-            log(f"Filtered to {len(vods)} VODs (from START_FROM_UUID)")
+    
 
     uploaded_count = 0
     skipped_count = 0
@@ -324,7 +336,7 @@ def main():
             continue
 
         # Add to playlist
-        if not add_to_playlist_top(youtube, playlist_id, yt_id):
+        if not add_to_playlist(youtube, playlist_id, yt_id):
             log(f"  ⚠️ Playlist add failed", "WARN")
 
         # Set thumbnail
